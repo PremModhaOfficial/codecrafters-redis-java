@@ -20,11 +20,17 @@ public class Main {
       serverSocket.setReuseAddress(true);
       // Wait for connection from client.
       clientSocket = serverSocket.accept();
-      OutputStream outputStream = clientSocket.getOutputStream();
-      outputStream.write("+PONG\r\n".getBytes());
+      while (true) {
+        byte[] input = new byte[1024];
+        clientSocket.getInputStream().read(input);
+        String inputSting = new String(input).trim();
+        System.out.println("Received: " + inputSting);
+        clientSocket.getOutputStream().write("+PONG\r\n".getBytes());
+      }
 
     } catch (IOException e) {
       System.out.println("IOException: " + e.getMessage());
+      e.printStackTrace();
     } finally {
       try {
         if (clientSocket != null) {
