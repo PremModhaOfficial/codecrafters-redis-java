@@ -1,44 +1,76 @@
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.ByteBuffer;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.nio.channels.Pipe.SourceChannel;
+import java.util.Iterator;
+import java.util.Set;
 
 public class Main {
-  public static void main(String[] args) {
-    // You can use print statements as follows for debugging, they'll be visible
-    // when running tests.
-    System.out.println("Logs from your program will appear here!");
+  final static int port = 6379;
 
-    // Uncomment this block to pass the first stage
-    ServerSocket serverSocket = null;
-    Socket clientSocket = null;
-    int port = 6379;
+  public static void main(String[] args) {
+    System.out.println("Logs from your program will appear here!");
     try {
-      serverSocket = new ServerSocket(port);
-      // Since the tester restarts your program quite often, setting SO_REUSEADDR
-      // ensures that we don't run into 'Address already in use' errors
-      serverSocket.setReuseAddress(true);
-      // Wait for connection from client.
-      clientSocket = serverSocket.accept();
+      ServerSocketChannel serverSocketChannel = ServerSocketChannel.open();
+      Selector selector = Selector.open();
+
+      serverSocketChannel.configureBlocking(false);
+      serverSocketChannel.bind(new InetSocketAddress(port));
+      serverSocketChannel.register(selector, SelectionKey.OP_ACCEPT);
+
+      System.out.println("Server listening on port 6379 with non-blocking I/O...");
+
       while (true) {
-        byte[] input = new byte[1024];
-        clientSocket.getInputStream().read(input);
-        String inputSting = new String(input).trim();
-        System.out.println("Received: " + inputSting);
-        clientSocket.getOutputStream().write("+PONG\r\n".getBytes());
+        selector.select();
+
+        Set<SelectionKey> selectionKey = selector.selectedKeys();
+        Iterator<SelectionKey> kIterator = selectionKey.iterator();
+
+        while (kIterator.hasNext()) {
+          SelectionKey key = kIterator.next();
+
+          if (key.isAcceptable()) {
+            SocketChannel clientChannel = serverSocketChannel.accept();
+            clientChannel.configureBlocking(false);
+            clientChannel.register(selector, SelectionKey.OP_READ);
+            System.out.println("New client connected: " + clientChannel.getRemoteAddress());
+
+          } else if (key.isReadable()) {
+            SocketChannel clientChannel = (SocketChannel) key.channel();
+            ByteBuffer buffer = ByteBuffer.allocate(1024);
+            int byteRead = clientChannel.read(buffer);
+            if (byteRead == -1) {
+              System.out.println("Client disconnected: " + clientChannel.getRemoteAddress());
+              clientChannel.close();
+              continue;
+            }
+            buffer.flip();
+
+            String request = new String(buffer.array(), 0, byteRead).trim();
+            System.out.println("Received from " + clientChannel.getRemoteAddress() + ": " + request);
+            if (request.contains("PING")) {
+              String responseString = "+PONG\r\n";
+              ByteBuffer responseBuffer = ByteBuffer.wrap(responseString.getBytes());
+
+              clientChannel.write(responseBuffer);
+            }
+          }
+          kIterator.remove();
+        }
+
       }
 
     } catch (IOException e) {
       System.out.println("IOException: " + e.getMessage());
       e.printStackTrace();
     } finally {
-      try {
-        if (clientSocket != null) {
-          clientSocket.close();
-        }
-      } catch (IOException e) {
-        System.out.println("IOException: " + e.getMessage());
-      }
     }
   }
 }
