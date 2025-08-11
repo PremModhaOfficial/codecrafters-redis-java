@@ -16,6 +16,10 @@ public class RESPParser implements Parser<RESPrespoce> {
     ARRAY('*'),
     NONE('?');
 
+    RESP_Symbols(char c) {
+      // TODO Auto-generated constructor stub
+    }
+
     static RESP_Symbols match(char symbol) {
       switch (symbol) {
         case '+' -> {
