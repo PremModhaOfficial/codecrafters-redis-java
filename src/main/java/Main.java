@@ -1,16 +1,16 @@
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
-import java.nio.channels.Pipe.SourceChannel;
 import java.util.Iterator;
 import java.util.Set;
+
+import util.Parser;
+import util.exeptions.parseError;
+import util.*;
 
 public class Main {
   final static int port = 6379;
@@ -55,12 +55,7 @@ public class Main {
 
             String request = new String(buffer.array(), 0, byteRead).trim();
             System.out.println("Received from " + clientChannel.getRemoteAddress() + ": " + request);
-            if (request.contains("PING")) {
-              String responseString = "+PONG\r\n";
-              ByteBuffer responseBuffer = ByteBuffer.wrap(responseString.getBytes());
-
-              clientChannel.write(responseBuffer);
-            }
+            requestHandler(clientChannel, request);
           }
           kIterator.remove();
         }
@@ -72,5 +67,29 @@ public class Main {
       e.printStackTrace();
     } finally {
     }
+  }
+
+  private static void requestHandler(SocketChannel clientChannel, String request) throws IOException {
+
+    Parser<RESPrespoce> p = new RESPParser();
+
+    try {
+      p.parse(request);
+    } catch (parseError e) {
+      e.printStackTrace();
+    }
+
+    ByteBuffer responseBuffer = null;
+    if (request.contains("PING")) {
+      String responseString = "+PONG\r\n";
+      responseBuffer = ByteBuffer.wrap(responseString.getBytes());
+
+    } else if (request.contains("ECHO")) {
+      String a = request.trim().substring("*2\r\n$4\r\nECHO\r\n$9\r\n".length());
+      String responseString = "$" + a.length() + "\r\n" + a + "\r\n";
+      responseBuffer = ByteBuffer.wrap(responseString.getBytes());
+    }
+    clientChannel.write(responseBuffer);
+
   }
 }
